@@ -1,8 +1,9 @@
 //! Persistence from Morse functions via Reeb graphs and sublevel set persistence.
 
-use crate::critical_point::CriticalPoint;
 use crate::morse_function::MorseFunction;
+use crate::morse_smale::{BoundaryMatrix, MorseSmaleComplex};
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeSet, HashMap};
 
 /// A persistence bar: interval [birth, death) for a topological feature.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -46,59 +47,83 @@ pub struct PersistenceDiagram {
 }
 
 impl PersistenceDiagram {
-    /// Compute persistence from a Morse function's critical points.
-    ///
-    /// Uses the standard Morse persistence algorithm:
-    /// - A critical point of index k births a k-dimensional feature
-    /// - A critical point of index (k+1) can kill a k-dimensional feature
-    pub fn from_morse_function(f: &MorseFunction) -> Self {
-        let mut sorted_cps: Vec<&CriticalPoint> = f.critical_points.iter().collect();
-        sorted_cps.sort_by(|a, b| {
-            a.value
-                .partial_cmp(&b.value)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
+    /// Persistence over Z/2 of the sublevel filtration of a complex, by the
+    /// standard column reduction. `birth_index` and `death_index` are the
+    /// indices of the critical points. `None` if the complex is not a chain
+    /// complex or a line runs upwards.
+    pub fn from_complex(name: &str, complex: &MorseSmaleComplex) -> Option<Self> {
+        let boundary = BoundaryMatrix::from_complex(complex).columns()?;
+        let values: Vec<f64> = complex
+            .cells
+            .iter()
+            .map(|c| c.critical_point.value)
+            .collect();
+        let dims: Vec<usize> = complex.cells.iter().map(|c| c.dimension).collect();
+        if values.iter().any(|v| !v.is_finite()) {
+            return None;
+        }
+        // Cells in order of value, faces first.
+        let mut order: Vec<usize> = (0..values.len()).collect();
+        order.sort_by(|&a, &b| values[a].total_cmp(&values[b]).then(dims[a].cmp(&dims[b])));
+        let mut place = vec![0; order.len()];
+        for (p, &c) in order.iter().enumerate() {
+            place[c] = p;
+        }
 
+        let mut pivots: HashMap<usize, BTreeSet<usize>> = HashMap::new();
+        let mut paired = vec![false; order.len()];
         let mut bars = Vec::new();
-        let mut active: Vec<(usize, &CriticalPoint)> = Vec::new(); // (index, cp) pairs, sorted by value
-
-        for cp in &sorted_cps {
-            if cp.index % 2 == 0 {
-                // Even index: birth
-                active.push((cp.index, cp));
-            } else {
-                // Odd index: try to kill a feature
-                if let Some(pos) = active.iter().rposition(|&(idx, _)| idx + 1 == cp.index) {
-                    let (_, birth_cp) = active.remove(pos);
-                    bars.push(PersistenceBar {
-                        dimension: birth_cp.index,
-                        birth: birth_cp.value,
-                        death: Some(cp.value),
-                        birth_index: birth_cp.index,
-                        death_index: Some(cp.index),
-                    });
+        for (p, &cell) in order.iter().enumerate() {
+            let mut column: BTreeSet<usize> = boundary[cell].iter().map(|&t| place[t]).collect();
+            if column.iter().any(|&q| q > p) {
+                return None;
+            }
+            while let Some(&low) = column.last() {
+                match pivots.get(&low) {
+                    Some(other) => column = &column ^ other,
+                    None => {
+                        pivots.insert(low, column);
+                        let born = order[low];
+                        paired[low] = true;
+                        paired[p] = true;
+                        bars.push(PersistenceBar {
+                            dimension: dims[born],
+                            birth: values[born],
+                            death: Some(values[cell]),
+                            birth_index: dims[born],
+                            death_index: Some(dims[cell]),
+                        });
+                        break;
+                    }
                 }
             }
         }
-
-        // Remaining active features are essential (infinite persistence)
-        for (_, cp) in active {
-            bars.push(PersistenceBar {
-                dimension: cp.index,
-                birth: cp.value,
-                death: None,
-                birth_index: cp.index,
-                death_index: None,
-            });
+        for (p, &cell) in order.iter().enumerate() {
+            if !paired[p] {
+                bars.push(PersistenceBar {
+                    dimension: dims[cell],
+                    birth: values[cell],
+                    death: None,
+                    birth_index: dims[cell],
+                    death_index: None,
+                });
+            }
         }
 
-        PersistenceDiagram {
-            function_name: f.name.clone(),
+        Some(PersistenceDiagram {
+            function_name: name.to_string(),
             bars,
-        }
+        })
     }
 
-    /// Bars of a given dimension.
+    /// Critical points alone do not say which cells cancel, so this succeeds
+    /// only when no two indices differ by one. Otherwise use
+    /// [`Self::from_complex`].
+    pub fn from_morse_function(f: &MorseFunction) -> Option<Self> {
+        let complex = MorseSmaleComplex::from_critical_points(f.dimension, &f.critical_points)?;
+        Self::from_complex(&f.name, &complex)
+    }
+
     pub fn bars_of_dimension(&self, dim: usize) -> Vec<&PersistenceBar> {
         self.bars.iter().filter(|b| b.dimension == dim).collect()
     }
@@ -113,7 +138,7 @@ impl PersistenceDiagram {
         self.bars
             .iter()
             .filter_map(|b| b.persistence())
-            .max_by(|a, b| a.partial_cmp(b).unwrap())
+            .max_by(f64::total_cmp)
     }
 
     /// Betti numbers from the persistence diagram (counting essential features).
@@ -130,113 +155,6 @@ impl PersistenceDiagram {
     }
 }
 
-/// A Reeb graph node.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ReebNode {
-    /// Function value.
-    pub value: f64,
-    /// Associated critical point index.
-    pub critical_index: usize,
-    /// Topological type (number of connected components in sublevel set).
-    pub components: usize,
-}
-
-/// A Reeb graph edge.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ReebEdge {
-    /// Source node.
-    pub source: usize,
-    /// Target node.
-    pub target: usize,
-}
-
-/// A Reeb graph of a Morse function.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ReebGraph {
-    /// Nodes.
-    pub nodes: Vec<ReebNode>,
-    /// Edges.
-    pub edges: Vec<ReebEdge>,
-}
-
-impl ReebGraph {
-    /// Construct a Reeb graph from a Morse function.
-    pub fn from_morse_function(f: &MorseFunction) -> Self {
-        let mut sorted_cps: Vec<&CriticalPoint> = f.critical_points.iter().collect();
-        sorted_cps.sort_by(|a, b| {
-            a.value
-                .partial_cmp(&b.value)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-
-        let mut nodes = Vec::new();
-        let mut edges = Vec::new();
-        let mut components = 0;
-
-        for (i, cp) in sorted_cps.iter().enumerate() {
-            match cp.index {
-                0 => {
-                    // Minimum: new component
-                    components += 1;
-                    nodes.push(ReebNode {
-                        value: cp.value,
-                        critical_index: 0,
-                        components,
-                    });
-                    if i > 0 {
-                        edges.push(ReebEdge {
-                            source: i - 1,
-                            target: i,
-                        });
-                    }
-                }
-                _ if cp.index == f.dimension => {
-                    // Maximum: merge components
-                    components = components.saturating_sub(1).max(1);
-                    nodes.push(ReebNode {
-                        value: cp.value,
-                        critical_index: f.dimension,
-                        components,
-                    });
-                    edges.push(ReebEdge {
-                        source: i - 1,
-                        target: i,
-                    });
-                }
-                _ => {
-                    // Saddle
-                    if cp.index % 2 == 1 {
-                        components = components.saturating_sub(1).max(1);
-                    } else {
-                        components += 1;
-                    }
-                    nodes.push(ReebNode {
-                        value: cp.value,
-                        critical_index: cp.index,
-                        components,
-                    });
-                    edges.push(ReebEdge {
-                        source: i - 1,
-                        target: i,
-                    });
-                }
-            }
-        }
-
-        ReebGraph { nodes, edges }
-    }
-
-    /// Number of nodes.
-    pub fn num_nodes(&self) -> usize {
-        self.nodes.len()
-    }
-
-    /// Number of edges.
-    pub fn num_edges(&self) -> usize {
-        self.edges.len()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -244,15 +162,18 @@ mod tests {
     #[test]
     fn test_persistence_s1() {
         let f = MorseFunction::height_s1();
-        let pd = PersistenceDiagram::from_morse_function(&f);
+        // The two arcs from the maximum to the minimum have to be given.
+        let complex =
+            MorseSmaleComplex::from_flow_lines(1, &f.critical_points, &[(1, 0), (1, 0)]).unwrap();
+        let pd = PersistenceDiagram::from_complex(&f.name, &complex).unwrap();
         // S^1 has 1 essential H_0 feature and 1 essential H_1 feature
-        assert!(pd.num_essential() >= 1);
+        assert_eq!(pd.num_essential(), 2);
     }
 
     #[test]
     fn test_persistence_s2() {
         let f = MorseFunction::height_s2();
-        let pd = PersistenceDiagram::from_morse_function(&f);
+        let pd = PersistenceDiagram::from_morse_function(&f).unwrap();
         // S^2: min (index 0) and max (index 2), both essential
         assert_eq!(pd.num_essential(), 2);
     }
@@ -286,33 +207,29 @@ mod tests {
     }
 
     #[test]
-    fn test_reeb_graph_s2() {
-        let f = MorseFunction::height_s2();
-        let rg = ReebGraph::from_morse_function(&f);
-        assert_eq!(rg.num_nodes(), 2);
-        assert_eq!(rg.num_edges(), 1);
-    }
-
-    #[test]
-    fn test_reeb_graph_torus() {
-        let f = MorseFunction::height_torus();
-        let rg = ReebGraph::from_morse_function(&f);
-        assert_eq!(rg.num_nodes(), 4);
-    }
-
-    #[test]
     fn test_betti_from_persistence_s2() {
         let f = MorseFunction::height_s2();
-        let pd = PersistenceDiagram::from_morse_function(&f);
+        let pd = PersistenceDiagram::from_morse_function(&f).unwrap();
         let betti = pd.betti_numbers();
-        assert!(betti.len() >= 1);
+        assert!(!betti.is_empty());
         assert_eq!(betti[0], 1);
     }
 
     #[test]
     fn test_persistence_diagram_dimension_filter() {
         let f = MorseFunction::height_torus();
-        let pd = PersistenceDiagram::from_morse_function(&f);
+        let lines = [
+            (1, 0),
+            (1, 0),
+            (2, 0),
+            (2, 0),
+            (3, 1),
+            (3, 1),
+            (3, 2),
+            (3, 2),
+        ];
+        let complex = MorseSmaleComplex::from_flow_lines(2, &f.critical_points, &lines).unwrap();
+        let pd = PersistenceDiagram::from_complex(&f.name, &complex).unwrap();
         let dim0 = pd.bars_of_dimension(0);
         assert!(!dim0.is_empty());
     }

@@ -36,7 +36,13 @@ impl FlowLine {
     pub fn length(&self) -> f64 {
         self.trajectory
             .windows(2)
-            .map(|w| (&w[1] - &w[0]).norm())
+            .map(|w| {
+                if w[0].len() == w[1].len() {
+                    (&w[1] - &w[0]).norm()
+                } else {
+                    f64::NAN
+                }
+            })
             .sum()
     }
 
@@ -57,7 +63,10 @@ impl FlowLine {
 
     /// Interpolate the flow line at parameter t ∈ [0, 1].
     pub fn interpolate(&self, t: f64) -> DVector<f64> {
-        assert!((0.0..=1.0).contains(&t), "t must be in [0, 1]");
+        // Outside [0, 1] there is no point of the line.
+        if !(0.0..=1.0).contains(&t) {
+            return DVector::from_element(self.source.position.len(), f64::NAN);
+        }
         if self.trajectory.is_empty() {
             return self.source.position.clone();
         }
@@ -65,6 +74,9 @@ impl FlowLine {
         let lo = idx.floor() as usize;
         let hi = (lo + 1).min(self.trajectory.len() - 1);
         let frac = idx - lo as f64;
+        if self.trajectory[lo].len() != self.trajectory[hi].len() {
+            return DVector::from_element(self.source.position.len(), f64::NAN);
+        }
         &self.trajectory[lo] * (1.0 - frac) + &self.trajectory[hi] * frac
     }
 }
@@ -82,12 +94,13 @@ pub struct StableManifold {
 }
 
 impl StableManifold {
-    pub fn new(cp: &CriticalPoint, n: usize) -> Self {
-        Self {
-            dimension: n - cp.index,
+    /// `None` if the index exceeds `n`.
+    pub fn new(cp: &CriticalPoint, n: usize) -> Option<Self> {
+        Some(Self {
+            dimension: n.checked_sub(cp.index)?,
             critical_point: cp.clone(),
             boundary_points: Vec::new(),
-        }
+        })
     }
 
     /// Is the stable manifold open (dimension > 0)?
@@ -155,7 +168,7 @@ impl GradientFlowIntegrator {
         for _ in 0..self.max_steps {
             let grad = gradient(&x);
             let norm = grad.norm();
-            if norm < self.tolerance {
+            if grad.len() != x.len() || !norm.is_finite() || norm < self.tolerance {
                 break;
             }
             // Negative gradient flow: x_{n+1} = x_n - ε ∇f(x_n)
@@ -175,34 +188,44 @@ impl GradientFlowIntegrator {
     ) -> Option<usize> {
         let trajectory = self.integrate(start, gradient);
         let final_point = trajectory.last()?;
+        // Only a flow that has come to rest has reached a critical point.
+        let grad = gradient(final_point);
+        if !matches!(grad.norm(), g if g < self.tolerance) {
+            return None;
+        }
 
         // Find nearest critical point
         critical_points
             .iter()
             .enumerate()
+            .filter(|(_, c)| c.position.len() == final_point.len())
             .min_by(|(_, a), (_, b)| {
-                (a.position.clone() - final_point)
+                (&a.position - final_point)
                     .norm()
-                    .partial_cmp(&(b.position.clone() - final_point).norm())
-                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .total_cmp(&(&b.position - final_point).norm())
             })
             .map(|(i, _)| i)
     }
 }
 
 /// Generate a flow line between two critical points by linear interpolation.
+/// The straight segment between two points (not a computed flow), in `steps`
+/// parts. `None` if `steps` is 0 or above 1 000 000, or the lengths differ.
 pub fn interpolate_flow_line(
     source: &CriticalPoint,
     target: &CriticalPoint,
     steps: usize,
-) -> FlowLine {
+) -> Option<FlowLine> {
+    if steps == 0 || steps > 1_000_000 || source.position.len() != target.position.len() {
+        return None;
+    }
     let trajectory: Vec<DVector<f64>> = (0..=steps)
         .map(|i| {
             let t = i as f64 / steps as f64;
             &source.position * (1.0 - t) + &target.position * t
         })
         .collect();
-    FlowLine::new(source.clone(), target.clone(), trajectory)
+    Some(FlowLine::new(source.clone(), target.clone(), trajectory))
 }
 
 #[cfg(test)]
@@ -213,7 +236,7 @@ mod tests {
     fn test_flow_line_creation() {
         let src = CriticalPoint::new(DVector::from_vec(vec![1.0, 1.0]), 1, 1.0);
         let tgt = CriticalPoint::new(DVector::zeros(2), 0, 0.0);
-        let fl = interpolate_flow_line(&src, &tgt, 10);
+        let fl = interpolate_flow_line(&src, &tgt, 10).unwrap();
         assert_eq!(fl.num_samples(), 11);
     }
 
@@ -221,7 +244,7 @@ mod tests {
     fn test_flow_line_length() {
         let src = CriticalPoint::new(DVector::from_vec(vec![1.0, 0.0]), 1, 1.0);
         let tgt = CriticalPoint::new(DVector::zeros(2), 0, 0.0);
-        let fl = interpolate_flow_line(&src, &tgt, 100);
+        let fl = interpolate_flow_line(&src, &tgt, 100).unwrap();
         let len = fl.length();
         assert!((len - 1.0).abs() < 0.05);
     }
@@ -230,7 +253,7 @@ mod tests {
     fn test_flow_line_interpolation() {
         let src = CriticalPoint::new(DVector::from_vec(vec![2.0, 0.0]), 1, 1.0);
         let tgt = CriticalPoint::new(DVector::zeros(2), 0, 0.0);
-        let fl = interpolate_flow_line(&src, &tgt, 100);
+        let fl = interpolate_flow_line(&src, &tgt, 100).unwrap();
         let mid = fl.interpolate(0.5);
         assert!((mid[0] - 1.0).abs() < 0.05);
     }
@@ -238,7 +261,7 @@ mod tests {
     #[test]
     fn test_stable_manifold() {
         let cp = CriticalPoint::new(DVector::zeros(3), 1, 0.0);
-        let sm = StableManifold::new(&cp, 3);
+        let sm = StableManifold::new(&cp, 3).unwrap();
         assert_eq!(sm.dimension, 2); // n - index = 3 - 1 = 2
     }
 
@@ -274,7 +297,7 @@ mod tests {
     #[test]
     fn test_stable_manifold_minimum() {
         let cp = CriticalPoint::new(DVector::zeros(2), 0, 0.0);
-        let sm = StableManifold::new(&cp, 2);
+        let sm = StableManifold::new(&cp, 2).unwrap();
         assert_eq!(sm.dimension, 2); // Whole manifold flows to minimum
     }
 

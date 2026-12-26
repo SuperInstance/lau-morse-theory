@@ -1,10 +1,11 @@
 [package]
 name = "lau-morse-theory"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/SuperInstance/lau-morse-theory"
-description = "Morse theory for agent state spaces — critical points, gradient flows, and handlebody decomposition"
+description = "The combinatorial side of Morse theory: Betti numbers and persistence over Z/2 from critical points and flow lines you supply"
+exclude = ["AGENT.md", "CLAUDE.md", "memory/"]
 
 [dependencies]
 nalgebra = { version = "0.33", features = ["serde-serialize"] }

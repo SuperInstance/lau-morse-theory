@@ -30,10 +30,10 @@ impl Manifold {
     }
 
     /// Tangent space at a point (in R^n, this is just R^n itself).
-    pub fn tangent_space(&self, _point: &DVector<f64>) -> TangentSpace {
+    pub fn tangent_space(&self, point: &DVector<f64>) -> TangentSpace {
         TangentSpace {
             dimension: self.dimension,
-            point: DVector::zeros(self.dimension),
+            point: point.clone(),
         }
     }
 
@@ -71,7 +71,11 @@ pub struct TangentSpace {
 
 impl TangentSpace {
     /// Inner product of two tangent vectors.
+    /// NaN if the vectors differ in length.
     pub fn inner_product(&self, v: &DVector<f64>, w: &DVector<f64>) -> f64 {
+        if v.len() != w.len() {
+            return f64::NAN;
+        }
         v.dot(w)
     }
 

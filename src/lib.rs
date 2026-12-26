@@ -30,3 +30,7 @@ pub use morse_inequalities::*;
 pub use morse_lemma::*;
 pub use morse_smale::*;
 pub use persistence::*;
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
