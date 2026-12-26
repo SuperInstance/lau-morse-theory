@@ -1,9 +1,9 @@
 //! Morse-Smale complexes from transverse gradient flows.
 
-use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
 use crate::critical_point::CriticalPoint;
 use crate::gradient_flow::FlowLine;
+use nalgebra::DVector;
+use serde::{Deserialize, Serialize};
 
 /// A Morse-Smale complex cell, dual to the stable/unstable manifold decomposition.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -89,39 +89,56 @@ impl MorseSmaleComplex {
     /// Check if the Smale transversality condition holds.
     /// (Simplified: check that flow lines connect critical points of adjacent index.)
     pub fn is_transverse(&self) -> bool {
-        self.flow_lines.iter().all(|fl| {
-            fl.source.index == fl.target.index + 1
-        })
+        self.flow_lines
+            .iter()
+            .all(|fl| fl.source.index == fl.target.index + 1)
     }
 
     /// Boundary operator: for each k-cell, list the (k-1)-cells in its boundary.
     pub fn boundary(&self, k: usize) -> Vec<Vec<usize>> {
-        let k_cells: Vec<usize> = self.cells.iter()
+        let k_cells: Vec<usize> = self
+            .cells
+            .iter()
             .enumerate()
             .filter(|(_, c)| c.dimension == k)
             .map(|(i, _)| i)
             .collect();
 
-        let km1_cells: Vec<usize> = self.cells.iter()
+        let km1_cells: Vec<usize> = self
+            .cells
+            .iter()
             .enumerate()
             .filter(|(_, c)| c.dimension == k - 1)
             .map(|(i, _)| i)
             .collect();
 
-        k_cells.iter().map(|&kc| {
-            self.flow_lines.iter()
-                .enumerate()
-                .filter(|(_, fl)| fl.source.index == k && fl.target.index == k - 1)
-                .filter(|(_, fl)| {
-                    (fl.source.position.clone() - self.cells[kc].critical_point.position.clone()).norm() < 1e-6
-                })
-                .filter_map(|(_, fl)| {
-                    km1_cells.iter().find(|&&idx| {
-                        (fl.target.position.clone() - self.cells[idx].critical_point.position.clone()).norm() < 1e-6
-                    }).copied()
-                })
-                .collect()
-        }).collect()
+        k_cells
+            .iter()
+            .map(|&kc| {
+                self.flow_lines
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, fl)| fl.source.index == k && fl.target.index == k - 1)
+                    .filter(|(_, fl)| {
+                        (fl.source.position.clone()
+                            - self.cells[kc].critical_point.position.clone())
+                        .norm()
+                            < 1e-6
+                    })
+                    .filter_map(|(_, fl)| {
+                        km1_cells
+                            .iter()
+                            .find(|&&idx| {
+                                (fl.target.position.clone()
+                                    - self.cells[idx].critical_point.position.clone())
+                                .norm()
+                                    < 1e-6
+                            })
+                            .copied()
+                    })
+                    .collect()
+            })
+            .collect()
     }
 }
 
@@ -170,14 +187,16 @@ impl BoundaryMatrix {
         let max_dim = *self.dimensions.iter().max().unwrap_or(&0);
 
         // Convert to Z/2Z
-        let mut mat: Vec<Vec<u8>> = self.matrix.iter()
+        let mut mat: Vec<Vec<u8>> = self
+            .matrix
+            .iter()
             .map(|row| row.iter().map(|&v| (v % 2) as u8).collect())
             .collect();
 
         // Gaussian elimination (Z/2Z)
         let mut rank = 0;
         let mut pivot_col = vec![None; n];
-        
+
         for col in 0..n {
             // Find a row with 1 in this column
             let mut found = None;
@@ -224,7 +243,10 @@ impl BoundaryMatrix {
         }
 
         for k in 0..=max_dim {
-            betti[k] = cycle_rank.get(k).copied().unwrap_or(0)
+            betti[k] = cycle_rank
+                .get(k)
+                .copied()
+                .unwrap_or(0)
                 .saturating_sub(boundary_rank.get(k + 1).copied().unwrap_or(0));
         }
 

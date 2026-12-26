@@ -2,11 +2,11 @@
 //!
 //! Each critical point of index k corresponds to attaching a k-handle.
 
-#[allow(unused_imports)]
-use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
 use crate::critical_point::CriticalPoint;
 use crate::morse_function::MorseFunction;
+#[allow(unused_imports)]
+use nalgebra::DVector;
+use serde::{Deserialize, Serialize};
 
 /// A k-handle attached during handlebody decomposition.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,14 +57,16 @@ impl HandlebodyDecomposition {
     /// Construct a handlebody decomposition from a Morse function.
     pub fn from_morse_function(f: &MorseFunction) -> Self {
         let n = f.dimension;
-        let mut handles: Vec<Handle> = f.critical_points
+        let mut handles: Vec<Handle> = f
+            .critical_points
             .iter()
             .map(|cp| Handle::from_critical_point(cp, n))
             .collect();
 
         // Sort by critical value (ascending), then by index
         handles.sort_by(|a, b| {
-            a.critical_point.value
+            a.critical_point
+                .value
                 .partial_cmp(&b.critical_point.value)
                 .unwrap_or(std::cmp::Ordering::Equal)
                 .then_with(|| a.index.cmp(&b.index))
@@ -126,9 +128,13 @@ impl HandlebodyDecomposition {
         let mut to_remove = vec![false; self.handles.len()];
 
         for i in 0..self.handles.len() {
-            if to_remove[i] { continue; }
+            if to_remove[i] {
+                continue;
+            }
             for j in (i + 1)..self.handles.len() {
-                if to_remove[j] { continue; }
+                if to_remove[j] {
+                    continue;
+                }
                 let hi = &self.handles[i];
                 let hj = &self.handles[j];
                 // Can cancel if indices differ by 1

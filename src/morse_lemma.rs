@@ -1,8 +1,8 @@
 //! Morse lemma: near a non-degenerate critical point, coordinates exist
 //! such that f = f(p) - x1^2 - ... - xλ^2 + x_{λ+1}^2 + ... + x_n^2.
 
-use nalgebra::{DVector, DMatrix};
 use crate::critical_point::CriticalPoint;
+use nalgebra::{DMatrix, DVector};
 
 /// Result of applying the Morse lemma at a critical point.
 #[derive(Debug, Clone)]
@@ -31,7 +31,9 @@ impl MorseLemmaResult {
                 // Verify non-degeneracy
                 let eigenvalues = hessian.symmetric_eigenvalues();
                 if eigenvalues.iter().any(|&e| e.abs() <= 1e-10) {
-                    return Err("Critical point is degenerate; Morse lemma does not apply".to_string());
+                    return Err(
+                        "Critical point is degenerate; Morse lemma does not apply".to_string()
+                    );
                 }
 
                 // Compute the eigendecomposition to build coordinate transform

@@ -1,11 +1,11 @@
 //! Agent state spaces as manifolds with Morse theory.
 
-use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
 use crate::critical_point::CriticalPoint;
-use crate::morse_function::MorseFunction;
 use crate::gradient_flow::FlowLine;
 use crate::manifold::Manifold;
+use crate::morse_function::MorseFunction;
+use nalgebra::DVector;
+use serde::{Deserialize, Serialize};
 
 /// An agent state as a point on a manifold.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -82,31 +82,36 @@ impl AgentStateSpace {
     pub fn nearest_critical_point(&self) -> Option<&CriticalPoint> {
         self.current_state.as_ref()?;
         let current = self.current_state.as_ref().unwrap();
-        self.morse_function.critical_points
-            .iter()
-            .min_by(|a, b| {
-                (&a.position - &current.state).norm()
-                    .partial_cmp(&(&b.position - &current.state).norm())
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
+        self.morse_function.critical_points.iter().min_by(|a, b| {
+            (&a.position - &current.state)
+                .norm()
+                .partial_cmp(&(&b.position - &current.state).norm())
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
     }
 
     /// Get the nearest minimum (stable state) to the current state.
     pub fn nearest_minimum(&self) -> Option<&CriticalPoint> {
         self.current_state.as_ref()?;
         let current = self.current_state.as_ref().unwrap();
-        self.morse_function.critical_points
+        self.morse_function
+            .critical_points
             .iter()
             .filter(|cp| cp.is_minimum())
             .min_by(|a, b| {
-                (&a.position - &current.state).norm()
+                (&a.position - &current.state)
+                    .norm()
                     .partial_cmp(&(&b.position - &current.state).norm())
                     .unwrap_or(std::cmp::Ordering::Equal)
             })
     }
 
     /// Transition: move toward a critical point along a gradient flow.
-    pub fn transition_toward(&mut self, target: &CriticalPoint, step_size: f64) -> Option<AgentState> {
+    pub fn transition_toward(
+        &mut self,
+        target: &CriticalPoint,
+        step_size: f64,
+    ) -> Option<AgentState> {
         let current = self.current_state.as_ref()?;
         let direction = &target.position - &current.state;
         let dist = direction.norm();
@@ -131,7 +136,8 @@ impl AgentStateSpace {
 
     /// Get all stable states (local minima).
     pub fn stable_states(&self) -> Vec<&CriticalPoint> {
-        self.morse_function.critical_points
+        self.morse_function
+            .critical_points
             .iter()
             .filter(|cp| cp.is_minimum())
             .collect()
@@ -139,7 +145,8 @@ impl AgentStateSpace {
 
     /// Get all unstable states (local maxima).
     pub fn unstable_states(&self) -> Vec<&CriticalPoint> {
-        self.morse_function.critical_points
+        self.morse_function
+            .critical_points
             .iter()
             .filter(|cp| cp.is_maximum())
             .collect()
@@ -147,7 +154,8 @@ impl AgentStateSpace {
 
     /// Get all saddle states.
     pub fn saddle_states(&self) -> Vec<&CriticalPoint> {
-        self.morse_function.critical_points
+        self.morse_function
+            .critical_points
             .iter()
             .filter(|cp| cp.is_saddle())
             .collect()
@@ -181,18 +189,18 @@ impl AgentStateSpace {
         let mut crossings = 0;
         for window in self.trajectory.windows(2) {
             // Find nearest CP for each state
-            let cp0 = self.morse_function.critical_points.iter()
-                .min_by(|a, b| {
-                    (&a.position - &window[0].state).norm()
-                        .partial_cmp(&(&b.position - &window[0].state).norm())
-                        .unwrap()
-                });
-            let cp1 = self.morse_function.critical_points.iter()
-                .min_by(|a, b| {
-                    (&a.position - &window[1].state).norm()
-                        .partial_cmp(&(&b.position - &window[1].state).norm())
-                        .unwrap()
-                });
+            let cp0 = self.morse_function.critical_points.iter().min_by(|a, b| {
+                (&a.position - &window[0].state)
+                    .norm()
+                    .partial_cmp(&(&b.position - &window[0].state).norm())
+                    .unwrap()
+            });
+            let cp1 = self.morse_function.critical_points.iter().min_by(|a, b| {
+                (&a.position - &window[1].state)
+                    .norm()
+                    .partial_cmp(&(&b.position - &window[1].state).norm())
+                    .unwrap()
+            });
             if let (Some(c0), Some(c1)) = (cp0, cp1) {
                 if c0.value != c1.value {
                     crossings += 1;
@@ -219,7 +227,12 @@ pub struct AgentTransition {
 impl AgentTransition {
     /// Create a transition from one state to another.
     pub fn new(from: AgentState, to: AgentState, flow_line: FlowLine, barrier: f64) -> Self {
-        Self { from, to, flow_line, energy_barrier: barrier }
+        Self {
+            from,
+            to,
+            flow_line,
+            energy_barrier: barrier,
+        }
     }
 
     /// Duration of the transition.

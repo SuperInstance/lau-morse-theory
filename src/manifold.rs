@@ -1,7 +1,7 @@
 //! Manifold representations for Morse theory.
 
 use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// A differentiable manifold represented as a subset of R^n with charts.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,7 +39,8 @@ impl Manifold {
 
     /// Euler characteristic from Betti numbers.
     pub fn euler_characteristic(betti: &[usize]) -> i64 {
-        betti.iter()
+        betti
+            .iter()
             .enumerate()
             .map(|(k, &b)| if k % 2 == 0 { b as i64 } else { -(b as i64) })
             .sum()

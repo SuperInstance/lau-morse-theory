@@ -1,8 +1,8 @@
 //! Gradient flow lines and stable/unstable manifolds.
 
-use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
 use crate::critical_point::CriticalPoint;
+use nalgebra::DVector;
+use serde::{Deserialize, Serialize};
 
 /// A gradient flow line connecting two critical points.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -19,7 +19,11 @@ pub struct FlowLine {
 
 impl FlowLine {
     /// Create a flow line with sampled trajectory.
-    pub fn new(source: CriticalPoint, target: CriticalPoint, trajectory: Vec<DVector<f64>>) -> Self {
+    pub fn new(
+        source: CriticalPoint,
+        target: CriticalPoint,
+        trajectory: Vec<DVector<f64>>,
+    ) -> Self {
         Self {
             source,
             target,
@@ -131,7 +135,11 @@ pub struct GradientFlowIntegrator {
 
 impl GradientFlowIntegrator {
     pub fn new(step_size: f64, max_steps: usize, tolerance: f64) -> Self {
-        Self { step_size, max_steps, tolerance }
+        Self {
+            step_size,
+            max_steps,
+            tolerance,
+        }
     }
 
     /// Integrate the negative gradient flow from a starting point.
@@ -173,7 +181,8 @@ impl GradientFlowIntegrator {
             .iter()
             .enumerate()
             .min_by(|(_, a), (_, b)| {
-                (a.position.clone() - final_point).norm()
+                (a.position.clone() - final_point)
+                    .norm()
                     .partial_cmp(&(b.position.clone() - final_point).norm())
                     .unwrap_or(std::cmp::Ordering::Equal)
             })
@@ -182,7 +191,11 @@ impl GradientFlowIntegrator {
 }
 
 /// Generate a flow line between two critical points by linear interpolation.
-pub fn interpolate_flow_line(source: &CriticalPoint, target: &CriticalPoint, steps: usize) -> FlowLine {
+pub fn interpolate_flow_line(
+    source: &CriticalPoint,
+    target: &CriticalPoint,
+    steps: usize,
+) -> FlowLine {
     let trajectory: Vec<DVector<f64>> = (0..=steps)
         .map(|i| {
             let t = i as f64 / steps as f64;

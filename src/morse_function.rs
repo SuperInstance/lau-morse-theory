@@ -1,8 +1,8 @@
 //! Morse functions and their properties.
 
-use nalgebra::{DVector, DMatrix};
-use serde::{Serialize, Deserialize};
 use crate::critical_point::CriticalPoint;
+use nalgebra::{DMatrix, DVector};
+use serde::{Deserialize, Serialize};
 
 /// A smooth function f: M -> R on a manifold of dimension n.
 /// Represented by its evaluation, gradient, and Hessian closures.
@@ -86,7 +86,12 @@ impl MorseFunction {
         if self.critical_points.is_empty() {
             return Vec::new();
         }
-        let max_index = self.critical_points.iter().map(|cp| cp.index).max().unwrap();
+        let max_index = self
+            .critical_points
+            .iter()
+            .map(|cp| cp.index)
+            .max()
+            .unwrap();
         let mut counts = vec![0usize; max_index + 1];
         for cp in &self.critical_points {
             counts[cp.index] += 1;
@@ -122,7 +127,11 @@ impl MorseFunction {
             1,
             vec![
                 CriticalPoint::new(DVector::from_vec(vec![std::f64::consts::FRAC_PI_2]), 0, 1.0),
-                CriticalPoint::new(DVector::from_vec(vec![3.0 * std::f64::consts::FRAC_PI_2]), 1, -1.0),
+                CriticalPoint::new(
+                    DVector::from_vec(vec![3.0 * std::f64::consts::FRAC_PI_2]),
+                    1,
+                    -1.0,
+                ),
             ],
         )
     }
@@ -145,10 +154,14 @@ impl MorseFunction {
             "height_T2",
             2,
             vec![
-                CriticalPoint::new(DVector::from_vec(vec![0.0, 0.0]), 0, 0.0),     // min
-                CriticalPoint::new(DVector::from_vec(vec![std::f64::consts::PI, 0.0]), 1, 2.0),  // saddle
-                CriticalPoint::new(DVector::from_vec(vec![0.0, std::f64::consts::PI]), 1, 1.0),  // saddle
-                CriticalPoint::new(DVector::from_vec(vec![std::f64::consts::PI, std::f64::consts::PI]), 2, 3.0), // max
+                CriticalPoint::new(DVector::from_vec(vec![0.0, 0.0]), 0, 0.0), // min
+                CriticalPoint::new(DVector::from_vec(vec![std::f64::consts::PI, 0.0]), 1, 2.0), // saddle
+                CriticalPoint::new(DVector::from_vec(vec![0.0, std::f64::consts::PI]), 1, 1.0), // saddle
+                CriticalPoint::new(
+                    DVector::from_vec(vec![std::f64::consts::PI, std::f64::consts::PI]),
+                    2,
+                    3.0,
+                ), // max
             ],
         )
     }
@@ -171,7 +184,8 @@ impl MorseFunctionBuilder {
     }
 
     pub fn critical_point(mut self, position: DVector<f64>, index: usize, value: f64) -> Self {
-        self.critical_points.push(CriticalPoint::new(position, index, value));
+        self.critical_points
+            .push(CriticalPoint::new(position, index, value));
         self
     }
 

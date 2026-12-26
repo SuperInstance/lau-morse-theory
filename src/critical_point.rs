@@ -1,7 +1,7 @@
 //! Critical points of Morse functions.
 
-use nalgebra::{DVector, DMatrix};
-use serde::{Serialize, Deserialize};
+use nalgebra::{DMatrix, DVector};
+use serde::{Deserialize, Serialize};
 
 /// A critical point of a Morse function.
 ///
@@ -31,7 +31,12 @@ impl CriticalPoint {
     }
 
     /// Create a critical point with an explicit Hessian.
-    pub fn with_hessian(position: DVector<f64>, index: usize, value: f64, hessian: DMatrix<f64>) -> Self {
+    pub fn with_hessian(
+        position: DVector<f64>,
+        index: usize,
+        value: f64,
+        hessian: DMatrix<f64>,
+    ) -> Self {
         Self {
             position,
             index,
@@ -128,7 +133,14 @@ mod tests {
         let h = DMatrix::from_row_slice(2, 2, &[2.0, 0.0, 0.0, 3.0]);
         let cp = CriticalPoint::with_hessian(DVector::zeros(2), 0, 0.0, h);
         assert!(cp.is_non_degenerate());
-        assert_eq!(CriticalPoint::compute_index_from_hessian(&DMatrix::from_row_slice(2, 2, &[2.0, 0.0, 0.0, 3.0])), 0);
+        assert_eq!(
+            CriticalPoint::compute_index_from_hessian(&DMatrix::from_row_slice(
+                2,
+                2,
+                &[2.0, 0.0, 0.0, 3.0]
+            )),
+            0
+        );
     }
 
     #[test]

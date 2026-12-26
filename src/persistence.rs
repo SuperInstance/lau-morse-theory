@@ -1,8 +1,8 @@
 //! Persistence from Morse functions via Reeb graphs and sublevel set persistence.
 
-use serde::{Serialize, Deserialize};
 use crate::critical_point::CriticalPoint;
 use crate::morse_function::MorseFunction;
+use serde::{Deserialize, Serialize};
 
 /// A persistence bar: interval [birth, death) for a topological feature.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -53,7 +53,11 @@ impl PersistenceDiagram {
     /// - A critical point of index (k+1) can kill a k-dimensional feature
     pub fn from_morse_function(f: &MorseFunction) -> Self {
         let mut sorted_cps: Vec<&CriticalPoint> = f.critical_points.iter().collect();
-        sorted_cps.sort_by(|a, b| a.value.partial_cmp(&b.value).unwrap_or(std::cmp::Ordering::Equal));
+        sorted_cps.sort_by(|a, b| {
+            a.value
+                .partial_cmp(&b.value)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
 
         let mut bars = Vec::new();
         let mut active: Vec<(usize, &CriticalPoint)> = Vec::new(); // (index, cp) pairs, sorted by value
@@ -106,14 +110,22 @@ impl PersistenceDiagram {
 
     /// Maximum finite persistence value.
     pub fn max_finite_persistence(&self) -> Option<f64> {
-        self.bars.iter().filter_map(|b| b.persistence()).max_by(|a, b| a.partial_cmp(b).unwrap())
+        self.bars
+            .iter()
+            .filter_map(|b| b.persistence())
+            .max_by(|a, b| a.partial_cmp(b).unwrap())
     }
 
     /// Betti numbers from the persistence diagram (counting essential features).
     pub fn betti_numbers(&self) -> Vec<usize> {
         let max_dim = self.bars.iter().map(|b| b.dimension).max().unwrap_or(0);
         (0..=max_dim)
-            .map(|k| self.bars.iter().filter(|b| b.dimension == k && b.is_essential()).count())
+            .map(|k| {
+                self.bars
+                    .iter()
+                    .filter(|b| b.dimension == k && b.is_essential())
+                    .count()
+            })
             .collect()
     }
 }
@@ -151,7 +163,11 @@ impl ReebGraph {
     /// Construct a Reeb graph from a Morse function.
     pub fn from_morse_function(f: &MorseFunction) -> Self {
         let mut sorted_cps: Vec<&CriticalPoint> = f.critical_points.iter().collect();
-        sorted_cps.sort_by(|a, b| a.value.partial_cmp(&b.value).unwrap_or(std::cmp::Ordering::Equal));
+        sorted_cps.sort_by(|a, b| {
+            a.value
+                .partial_cmp(&b.value)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
 
         let mut nodes = Vec::new();
         let mut edges = Vec::new();
@@ -168,7 +184,10 @@ impl ReebGraph {
                         components,
                     });
                     if i > 0 {
-                        edges.push(ReebEdge { source: i - 1, target: i });
+                        edges.push(ReebEdge {
+                            source: i - 1,
+                            target: i,
+                        });
                     }
                 }
                 _ if cp.index == f.dimension => {
@@ -179,7 +198,10 @@ impl ReebGraph {
                         critical_index: f.dimension,
                         components,
                     });
-                    edges.push(ReebEdge { source: i - 1, target: i });
+                    edges.push(ReebEdge {
+                        source: i - 1,
+                        target: i,
+                    });
                 }
                 _ => {
                     // Saddle
@@ -193,7 +215,10 @@ impl ReebGraph {
                         critical_index: cp.index,
                         components,
                     });
-                    edges.push(ReebEdge { source: i - 1, target: i });
+                    edges.push(ReebEdge {
+                        source: i - 1,
+                        target: i,
+                    });
                 }
             }
         }

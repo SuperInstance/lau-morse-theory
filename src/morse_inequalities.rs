@@ -4,11 +4,11 @@
 //! Strong Morse inequality: μ_k - μ_{k-1} + ... ± μ_0 ≥ β_k - β_{k-1} + ... ± β_0
 //! Equality for k ≥ n: χ(M) = Σ(-1)^k μ_k = Σ(-1)^k β_k
 
+use crate::manifold::BettiNumbers;
+use crate::morse_function::MorseFunction;
 #[allow(unused_imports)]
 use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
-use crate::morse_function::MorseFunction;
-use crate::manifold::BettiNumbers;
+use serde::{Deserialize, Serialize};
 
 /// Result of verifying Morse inequalities.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -102,7 +102,8 @@ pub fn morse_polynomial(mu: &[usize]) -> Vec<(usize, usize)> {
 
 /// Compute the Poincaré polynomial: P(t) = Σ β_k * t^k.
 pub fn poincare_polynomial(betti: &[usize]) -> Vec<(usize, usize)> {
-    betti.iter()
+    betti
+        .iter()
         .enumerate()
         .filter(|&(_, &b)| b > 0)
         .map(|(k, &b)| (k, b))
@@ -166,7 +167,9 @@ mod tests {
     fn test_euler_characteristic_s2() {
         let f = MorseFunction::height_s2();
         let mu = f.count_by_index();
-        let euler: i64 = mu.iter().enumerate()
+        let euler: i64 = mu
+            .iter()
+            .enumerate()
             .map(|(k, &m)| if k % 2 == 0 { m as i64 } else { -(m as i64) })
             .sum();
         assert_eq!(euler, 2); // χ(S^2) = 2
@@ -176,7 +179,9 @@ mod tests {
     fn test_euler_characteristic_torus() {
         let f = MorseFunction::height_torus();
         let mu = f.count_by_index();
-        let euler: i64 = mu.iter().enumerate()
+        let euler: i64 = mu
+            .iter()
+            .enumerate()
             .map(|(k, &m)| if k % 2 == 0 { m as i64 } else { -(m as i64) })
             .sum();
         assert_eq!(euler, 0); // χ(T^2) = 0
@@ -217,33 +222,41 @@ mod tests {
     fn test_complex_projective_plane() {
         // CP^2: betti = [1, 0, 1, 0, 1]
         // Morse function with μ = [1, 0, 2, 0, 1]
-        let f = MorseFunction::from_critical_points("CP2", 4, vec![
-            crate::critical_point::CriticalPoint::new(DVector::zeros(4), 0, 0.0),
-            crate::critical_point::CriticalPoint::new(DVector::zeros(4), 2, 1.0),
-            crate::critical_point::CriticalPoint::new(DVector::zeros(4), 2, 2.0),
-            crate::critical_point::CriticalPoint::new(DVector::zeros(4), 4, 3.0),
-        ]);
+        let f = MorseFunction::from_critical_points(
+            "CP2",
+            4,
+            vec![
+                crate::critical_point::CriticalPoint::new(DVector::zeros(4), 0, 0.0),
+                crate::critical_point::CriticalPoint::new(DVector::zeros(4), 2, 1.0),
+                crate::critical_point::CriticalPoint::new(DVector::zeros(4), 2, 2.0),
+                crate::critical_point::CriticalPoint::new(DVector::zeros(4), 4, 3.0),
+            ],
+        );
         let betti = BettiNumbers::new(vec![1, 0, 1, 0, 1]);
         let result = verify_morse_inequalities(&f, &betti);
         assert!(result.weak_satisfied);
         // μ_2 = 2 ≥ β_2 = 1 (strict inequality)
         assert!(result.weak_results[2].1 > result.weak_results[2].2);
-        assert_eq!(result.euler_from_critical, 1 - 0 + 2 - 0 + 1); // = 4... 
-        // Actually chi(CP^2) = 1 - 0 + 1 - 0 + 1 = 3
-        // and from critical points: 1 - 0 + 2 - 0 + 1 = 4 ≠ 3
-        // This would fail Euler equality, which is correct since our mu doesn't match
+        assert_eq!(result.euler_from_critical, 1 - 0 + 2 - 0 + 1); // = 4...
+                                                                   // Actually chi(CP^2) = 1 - 0 + 1 - 0 + 1 = 3
+                                                                   // and from critical points: 1 - 0 + 2 - 0 + 1 = 4 ≠ 3
+                                                                   // This would fail Euler equality, which is correct since our mu doesn't match
     }
 
     #[test]
     fn test_weak_with_extra_critical_points() {
         // A function with more critical points than the minimum (still satisfies weak inequalities)
-        let f = MorseFunction::from_critical_points("extra", 2, vec![
-            crate::critical_point::CriticalPoint::new(DVector::zeros(2), 0, 0.0),
-            crate::critical_point::CriticalPoint::new(DVector::zeros(2), 0, 1.0),
-            crate::critical_point::CriticalPoint::new(DVector::zeros(2), 1, 2.0),
-            crate::critical_point::CriticalPoint::new(DVector::zeros(2), 1, 3.0),
-            crate::critical_point::CriticalPoint::new(DVector::zeros(2), 2, 4.0),
-        ]);
+        let f = MorseFunction::from_critical_points(
+            "extra",
+            2,
+            vec![
+                crate::critical_point::CriticalPoint::new(DVector::zeros(2), 0, 0.0),
+                crate::critical_point::CriticalPoint::new(DVector::zeros(2), 0, 1.0),
+                crate::critical_point::CriticalPoint::new(DVector::zeros(2), 1, 2.0),
+                crate::critical_point::CriticalPoint::new(DVector::zeros(2), 1, 3.0),
+                crate::critical_point::CriticalPoint::new(DVector::zeros(2), 2, 4.0),
+            ],
+        );
         let betti = BettiNumbers::new(vec![1, 0, 1]); // S^2 betti
         let result = verify_morse_inequalities(&f, &betti);
         assert!(result.weak_satisfied); // 2 ≥ 1, 2 ≥ 0, 1 ≥ 1
