@@ -4,6 +4,7 @@
 
 ### Fixed
 - Betti numbers of the torus came out as [0, 1, 1] and persistence as [0, 0, 1].
+- Two identical critical points can no longer both carry flow lines.
 - Flow lines were invented between every pair of adjacent index.
 - Strong Morse inequalities had the wrong signs.
 - The Morse lemma coordinates did not reproduce the function.

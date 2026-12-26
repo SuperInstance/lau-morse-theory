@@ -35,7 +35,8 @@ impl MorseSmaleComplex {
     /// The complex of these critical points and flow lines. A line (i, j) runs
     /// from point i down to point j, whose index is one less; list a line once
     /// per time it occurs. `None` if a line breaks that, or if the boundary of
-    /// a boundary is not zero.
+    /// a boundary is not zero, or a line ends at a point that repeats an earlier
+    /// one exactly (same index, value and position).
     pub fn from_flow_lines(
         dimension: usize,
         critical_points: &[CriticalPoint],
@@ -60,6 +61,16 @@ impl MorseSmaleComplex {
         for &(i, j) in lines {
             let (high, low) = (critical_points.get(i)?, critical_points.get(j)?);
             if high.index != low.index + 1 || high.value <= low.value {
+                return None;
+            }
+            // Lines are booked by the point, so it must be the only one like it.
+            let repeats = |n: usize| {
+                let p = &critical_points[n];
+                critical_points[..n]
+                    .iter()
+                    .any(|c| c.index == p.index && c.value == p.value && c.position == p.position)
+            };
+            if repeats(i) || repeats(j) {
                 return None;
             }
             flow_lines.push(FlowLine::new(

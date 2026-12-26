@@ -155,3 +155,12 @@ fn the_circle_minimum_is_below_its_maximum() {
     };
     assert!(value(0) < value(1));
 }
+
+#[test]
+fn a_line_to_a_point_listed_twice_is_refused() {
+    // Two loops on one vertex pair: the two minima look the same, so a line to
+    // the second would be booked on the first and change the Betti numbers.
+    let cells = [point(0, 0.0, 7), point(0, 0.0, 7), point(1, 1.0, 8)];
+    assert!(MorseSmaleComplex::from_flow_lines(1, &cells, &[(2, 0), (2, 1)]).is_none());
+    assert!(MorseSmaleComplex::from_flow_lines(1, &cells, &[(2, 0), (2, 0)]).is_some());
+}
