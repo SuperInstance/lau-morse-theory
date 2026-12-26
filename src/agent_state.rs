@@ -1,11 +1,11 @@
 //! Agent state spaces as manifolds with Morse theory.
 
-use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
 use crate::critical_point::CriticalPoint;
-use crate::morse_function::MorseFunction;
 use crate::gradient_flow::FlowLine;
 use crate::manifold::Manifold;
+use crate::morse_function::MorseFunction;
+use nalgebra::DVector;
+use serde::{Deserialize, Serialize};
 
 /// An agent state as a point on a manifold.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -44,7 +44,7 @@ impl AgentState {
 
     /// Distance to another state.
     pub fn distance_to(&self, other: &AgentState) -> f64 {
-        (&self.state - &other.state).norm()
+        distance(&self.state, &other.state)
     }
 }
 
@@ -79,38 +79,33 @@ impl AgentStateSpace {
     }
 
     /// Get the nearest critical point to the current state.
+    /// The closest critical point of the same dimension as the state.
     pub fn nearest_critical_point(&self) -> Option<&CriticalPoint> {
-        self.current_state.as_ref()?;
-        let current = self.current_state.as_ref().unwrap();
-        self.morse_function.critical_points
-            .iter()
-            .min_by(|a, b| {
-                (&a.position - &current.state).norm()
-                    .partial_cmp(&(&b.position - &current.state).norm())
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
-    }
-
-    /// Get the nearest minimum (stable state) to the current state.
-    pub fn nearest_minimum(&self) -> Option<&CriticalPoint> {
-        self.current_state.as_ref()?;
-        let current = self.current_state.as_ref().unwrap();
-        self.morse_function.critical_points
-            .iter()
-            .filter(|cp| cp.is_minimum())
-            .min_by(|a, b| {
-                (&a.position - &current.state).norm()
-                    .partial_cmp(&(&b.position - &current.state).norm())
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            })
-    }
-
-    /// Transition: move toward a critical point along a gradient flow.
-    pub fn transition_toward(&mut self, target: &CriticalPoint, step_size: f64) -> Option<AgentState> {
         let current = self.current_state.as_ref()?;
+        nearest(&self.morse_function.critical_points, &current.state, |_| {
+            true
+        })
+    }
+
+    pub fn nearest_minimum(&self) -> Option<&CriticalPoint> {
+        let current = self.current_state.as_ref()?;
+        nearest(&self.morse_function.critical_points, &current.state, |c| {
+            c.is_minimum()
+        })
+    }
+
+    pub fn transition_toward(
+        &mut self,
+        target: &CriticalPoint,
+        step_size: f64,
+    ) -> Option<AgentState> {
+        let current = self.current_state.as_ref()?;
+        if target.position.len() != current.state.len() {
+            return None;
+        }
         let direction = &target.position - &current.state;
         let dist = direction.norm();
-        if dist < 1e-10 {
+        if !dist.is_finite() || dist < 1e-10 || !matches!(step_size, s if s > 0.0) {
             return None;
         }
         let new_state = if dist < step_size {
@@ -131,7 +126,8 @@ impl AgentStateSpace {
 
     /// Get all stable states (local minima).
     pub fn stable_states(&self) -> Vec<&CriticalPoint> {
-        self.morse_function.critical_points
+        self.morse_function
+            .critical_points
             .iter()
             .filter(|cp| cp.is_minimum())
             .collect()
@@ -139,7 +135,8 @@ impl AgentStateSpace {
 
     /// Get all unstable states (local maxima).
     pub fn unstable_states(&self) -> Vec<&CriticalPoint> {
-        self.morse_function.critical_points
+        self.morse_function
+            .critical_points
             .iter()
             .filter(|cp| cp.is_maximum())
             .collect()
@@ -147,7 +144,8 @@ impl AgentStateSpace {
 
     /// Get all saddle states.
     pub fn saddle_states(&self) -> Vec<&CriticalPoint> {
-        self.morse_function.critical_points
+        self.morse_function
+            .critical_points
             .iter()
             .filter(|cp| cp.is_saddle())
             .collect()
@@ -166,7 +164,7 @@ impl AgentStateSpace {
 
         for i in 0..max_steps {
             let grad = gradient(&x);
-            if grad.norm() < 1e-8 {
+            if grad.len() != x.len() || !grad.norm().is_finite() || grad.norm() < 1e-8 {
                 break;
             }
             x = &x - step_size * &grad;
@@ -177,33 +175,39 @@ impl AgentStateSpace {
     }
 
     /// Count transitions between regions (barriers).
+    /// Times the nearest critical point changes along the trajectory.
     pub fn count_barrier_crossings(&self) -> usize {
-        let mut crossings = 0;
-        for window in self.trajectory.windows(2) {
-            // Find nearest CP for each state
-            let cp0 = self.morse_function.critical_points.iter()
-                .min_by(|a, b| {
-                    (&a.position - &window[0].state).norm()
-                        .partial_cmp(&(&b.position - &window[0].state).norm())
-                        .unwrap()
-                });
-            let cp1 = self.morse_function.critical_points.iter()
-                .min_by(|a, b| {
-                    (&a.position - &window[1].state).norm()
-                        .partial_cmp(&(&b.position - &window[1].state).norm())
-                        .unwrap()
-                });
-            if let (Some(c0), Some(c1)) = (cp0, cp1) {
-                if c0.value != c1.value {
-                    crossings += 1;
-                }
-            }
-        }
-        crossings
+        let points = &self.morse_function.critical_points;
+        let near: Vec<*const CriticalPoint> = self
+            .trajectory
+            .iter()
+            .filter_map(|s| nearest(points, &s.state, |_| true))
+            .map(std::ptr::from_ref)
+            .collect();
+        near.windows(2).filter(|w| w[0] != w[1]).count()
     }
 }
 
-/// An agent transition viewed as a gradient flow line.
+/// NaN if the lengths differ.
+fn distance(a: &DVector<f64>, b: &DVector<f64>) -> f64 {
+    if a.len() == b.len() {
+        (a - b).norm()
+    } else {
+        f64::NAN
+    }
+}
+
+fn nearest<'a>(
+    points: &'a [CriticalPoint],
+    state: &DVector<f64>,
+    keep: impl Fn(&CriticalPoint) -> bool,
+) -> Option<&'a CriticalPoint> {
+    points
+        .iter()
+        .filter(|c| keep(c) && distance(&c.position, state).is_finite())
+        .min_by(|a, b| distance(&a.position, state).total_cmp(&distance(&b.position, state)))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentTransition {
     /// Source state.
@@ -219,7 +223,12 @@ pub struct AgentTransition {
 impl AgentTransition {
     /// Create a transition from one state to another.
     pub fn new(from: AgentState, to: AgentState, flow_line: FlowLine, barrier: f64) -> Self {
-        Self { from, to, flow_line, energy_barrier: barrier }
+        Self {
+            from,
+            to,
+            flow_line,
+            energy_barrier: barrier,
+        }
     }
 
     /// Duration of the transition.
@@ -255,7 +264,7 @@ mod tests {
         let manifold = Manifold::sphere(2);
         let morse = MorseFunction::height_s2();
         let space = AgentStateSpace::new(manifold, morse);
-        assert!(space.stable_states().is_empty() == false);
+        assert!(!space.stable_states().is_empty());
         assert_eq!(space.stable_states().len(), 1);
     }
 
@@ -325,7 +334,8 @@ mod tests {
             &CriticalPoint::new(DVector::from_vec(vec![1.0, 0.0]), 0, 0.0),
             &CriticalPoint::new(DVector::zeros(2), 0, 0.0),
             10,
-        );
+        )
+        .unwrap();
         let transition = AgentTransition::new(from, to, fl, 0.5);
         assert_eq!(transition.duration(), 1.0);
         assert!((transition.distance() - 1.0).abs() < 1e-10);

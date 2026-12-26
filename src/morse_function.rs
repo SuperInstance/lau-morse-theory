@@ -1,11 +1,21 @@
 //! Morse functions and their properties.
 
-use nalgebra::{DVector, DMatrix};
-use serde::{Serialize, Deserialize};
 use crate::critical_point::CriticalPoint;
+use nalgebra::{DMatrix, DVector};
+use serde::{Deserialize, Serialize};
 
 /// A smooth function f: M -> R on a manifold of dimension n.
 /// Represented by its evaluation, gradient, and Hessian closures.
+/// Largest critical point index that the counting and homology code accepts.
+pub const MAX_INDEX: usize = 1024;
+
+/// A critical point with a diagonal Hessian.
+fn point(position: &[f64], value: f64, diagonal: &[f64]) -> CriticalPoint {
+    let index = diagonal.iter().filter(|&&d| d < 0.0).count();
+    let hessian = DMatrix::from_diagonal(&DVector::from_row_slice(diagonal));
+    CriticalPoint::with_hessian(DVector::from_row_slice(position), index, value, hessian)
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub struct MorseFunction {
     /// Name of the function.
@@ -82,11 +92,13 @@ impl MorseFunction {
     }
 
     /// Count critical points by index.
+    /// Critical points of each index. Empty if there are none or an index is
+    /// above [`MAX_INDEX`].
     pub fn count_by_index(&self) -> Vec<usize> {
-        if self.critical_points.is_empty() {
-            return Vec::new();
-        }
-        let max_index = self.critical_points.iter().map(|cp| cp.index).max().unwrap();
+        let max_index = match self.critical_points.iter().map(|cp| cp.index).max() {
+            Some(m) if m <= MAX_INDEX => m,
+            _ => return Vec::new(),
+        };
         let mut counts = vec![0usize; max_index + 1];
         for cp in &self.critical_points {
             counts[cp.index] += 1;
@@ -106,55 +118,58 @@ impl MorseFunction {
 
     /// Check if this is a valid Morse function (all critical points non-degenerate).
     pub fn is_morse(&self) -> bool {
-        self.critical_points.iter().all(|cp| cp.is_non_degenerate())
+        !self.critical_points.is_empty()
+            && self.critical_points.iter().all(|cp| cp.is_non_degenerate())
     }
 
     /// The standard Morse function on R^n: f(x) = sum of x_i^2 with a critical point at origin.
+    /// The minimum of a quadratic bowl. `dim` is capped at [`MAX_INDEX`].
     pub fn standard(dim: usize) -> Self {
-        let cp = CriticalPoint::new(DVector::zeros(dim), 0, 0.0);
+        let dim = dim.min(MAX_INDEX);
+        let cp = point(&vec![0.0; dim], 0.0, &vec![2.0; dim]);
         Self::from_critical_points("standard_quadratic", dim, vec![cp])
     }
 
-    /// Height function on S^1: f(θ) = sin(θ) with critical points at π/2 (index 0) and 3π/2 (index 1).
+    /// Height sin(t) on the circle.
     pub fn height_s1() -> Self {
+        use std::f64::consts::FRAC_PI_2;
         Self::from_critical_points(
             "height_S1",
             1,
             vec![
-                CriticalPoint::new(DVector::from_vec(vec![std::f64::consts::FRAC_PI_2]), 0, 1.0),
-                CriticalPoint::new(DVector::from_vec(vec![3.0 * std::f64::consts::FRAC_PI_2]), 1, -1.0),
+                point(&[3.0 * FRAC_PI_2], -1.0, &[1.0]),
+                point(&[FRAC_PI_2], 1.0, &[-1.0]),
             ],
         )
     }
 
-    /// Height function on S^2: f(φ,θ) = cos(φ), with one min (index 0) and one max (index 2).
     pub fn height_s2() -> Self {
         Self::from_critical_points(
             "height_S2",
             2,
             vec![
-                CriticalPoint::new(DVector::from_vec(vec![0.0, 0.0]), 0, -1.0), // south pole
-                CriticalPoint::new(DVector::from_vec(vec![std::f64::consts::PI, 0.0]), 2, 1.0), // north pole
+                point(&[0.0, 0.0], -1.0, &[1.0, 1.0]), // south pole
+                point(&[std::f64::consts::PI, 0.0], 1.0, &[-1.0, -1.0]), // north pole
             ],
         )
     }
 
-    /// Morse function on T^2 (torus) with 4 critical points.
+    /// A model of the height function on the torus: its critical points only.
     pub fn height_torus() -> Self {
+        use std::f64::consts::PI;
         Self::from_critical_points(
             "height_T2",
             2,
             vec![
-                CriticalPoint::new(DVector::from_vec(vec![0.0, 0.0]), 0, 0.0),     // min
-                CriticalPoint::new(DVector::from_vec(vec![std::f64::consts::PI, 0.0]), 1, 2.0),  // saddle
-                CriticalPoint::new(DVector::from_vec(vec![0.0, std::f64::consts::PI]), 1, 1.0),  // saddle
-                CriticalPoint::new(DVector::from_vec(vec![std::f64::consts::PI, std::f64::consts::PI]), 2, 3.0), // max
+                point(&[0.0, 0.0], 0.0, &[1.0, 1.0]), // min
+                point(&[PI, 0.0], 2.0, &[-1.0, 1.0]), // saddle
+                point(&[0.0, PI], 1.0, &[1.0, -1.0]), // saddle
+                point(&[PI, PI], 3.0, &[-1.0, -1.0]), // max
             ],
         )
     }
 }
 
-/// A Morse function builder for constructing functions on R^n.
 pub struct MorseFunctionBuilder {
     name: String,
     dimension: usize,
@@ -171,7 +186,8 @@ impl MorseFunctionBuilder {
     }
 
     pub fn critical_point(mut self, position: DVector<f64>, index: usize, value: f64) -> Self {
-        self.critical_points.push(CriticalPoint::new(position, index, value));
+        self.critical_points
+            .push(CriticalPoint::new(position, index, value));
         self
     }
 

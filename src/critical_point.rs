@@ -1,7 +1,7 @@
 //! Critical points of Morse functions.
 
-use nalgebra::{DVector, DMatrix};
-use serde::{Serialize, Deserialize};
+use nalgebra::{DMatrix, DVector};
+use serde::{Deserialize, Serialize};
 
 /// A critical point of a Morse function.
 ///
@@ -31,7 +31,12 @@ impl CriticalPoint {
     }
 
     /// Create a critical point with an explicit Hessian.
-    pub fn with_hessian(position: DVector<f64>, index: usize, value: f64, hessian: DMatrix<f64>) -> Self {
+    pub fn with_hessian(
+        position: DVector<f64>,
+        index: usize,
+        value: f64,
+        hessian: DMatrix<f64>,
+    ) -> Self {
         Self {
             position,
             index,
@@ -46,34 +51,29 @@ impl CriticalPoint {
     }
 
     /// Check if the critical point is non-degenerate (Hessian has no zero eigenvalues).
+    /// False unless a finite symmetric Hessian is present and has no zero
+    /// eigenvalue: without one, non-degeneracy has not been shown.
     pub fn is_non_degenerate(&self) -> bool {
-        match &self.hessian {
-            Some(h) => {
-                let eigenvalues = h.symmetric_eigenvalues();
-                eigenvalues.iter().all(|&e| e.abs() > 1e-10)
-            }
-            None => true, // Assume non-degenerate if Hessian not provided
-        }
+        self.nullity() == Some(0)
     }
 
-    /// Compute the index from the Hessian (count negative eigenvalues).
-    pub fn compute_index_from_hessian(hessian: &DMatrix<f64>) -> usize {
-        let eigenvalues = hessian.symmetric_eigenvalues();
-        eigenvalues.iter().filter(|&&e| e < -1e-10).count()
+    /// Number of negative eigenvalues; `None` unless the matrix is finite,
+    /// square and symmetric.
+    pub fn compute_index_from_hessian(hessian: &DMatrix<f64>) -> Option<usize> {
+        Some(
+            eigenvalues(hessian)?
+                .iter()
+                .filter(|&&e| e < -1e-10)
+                .count(),
+        )
     }
 
-    /// Nullity of the critical point (dimension of kernel of Hessian).
-    pub fn nullity(&self) -> usize {
-        match &self.hessian {
-            Some(h) => {
-                let eigenvalues = h.symmetric_eigenvalues();
-                eigenvalues.iter().filter(|&&e| e.abs() <= 1e-10).count()
-            }
-            None => 0,
-        }
+    /// Number of zero eigenvalues of the Hessian, if it is known.
+    pub fn nullity(&self) -> Option<usize> {
+        let e = eigenvalues(self.hessian.as_ref()?)?;
+        Some(e.iter().filter(|e| e.abs() <= 1e-10).count())
     }
 
-    /// Check if this is a local minimum (index 0).
     pub fn is_minimum(&self) -> bool {
         self.index == 0
     }
@@ -87,6 +87,24 @@ impl CriticalPoint {
     pub fn is_saddle(&self) -> bool {
         self.index > 0 && self.index < self.ambient_dimension()
     }
+}
+
+pub(crate) fn symmetric_eigen(
+    h: &DMatrix<f64>,
+) -> Option<nalgebra::SymmetricEigen<f64, nalgebra::Dyn>> {
+    let n = h.nrows();
+    let ok = n > 0
+        && n == h.ncols()
+        && h.iter().all(|x| x.is_finite())
+        && (h - h.transpose()).amax() <= 1e-9 * h.amax().max(1.0);
+    if !ok {
+        return None;
+    }
+    h.clone().try_symmetric_eigen(f64::EPSILON, 10_000)
+}
+
+fn eigenvalues(h: &DMatrix<f64>) -> Option<Vec<f64>> {
+    Some(symmetric_eigen(h)?.eigenvalues.iter().cloned().collect())
 }
 
 #[cfg(test)]
@@ -128,21 +146,28 @@ mod tests {
         let h = DMatrix::from_row_slice(2, 2, &[2.0, 0.0, 0.0, 3.0]);
         let cp = CriticalPoint::with_hessian(DVector::zeros(2), 0, 0.0, h);
         assert!(cp.is_non_degenerate());
-        assert_eq!(CriticalPoint::compute_index_from_hessian(&DMatrix::from_row_slice(2, 2, &[2.0, 0.0, 0.0, 3.0])), 0);
+        assert_eq!(
+            CriticalPoint::compute_index_from_hessian(&DMatrix::from_row_slice(
+                2,
+                2,
+                &[2.0, 0.0, 0.0, 3.0]
+            )),
+            Some(0)
+        );
     }
 
     #[test]
     fn test_index_from_hessian_mixed() {
         // 2 negative, 1 positive -> index 2
         let h = DMatrix::from_row_slice(3, 3, &[-2.0, 0.0, 0.0, 0.0, -3.0, 0.0, 0.0, 0.0, 1.0]);
-        assert_eq!(CriticalPoint::compute_index_from_hessian(&h), 2);
+        assert_eq!(CriticalPoint::compute_index_from_hessian(&h), Some(2));
     }
 
     #[test]
     fn test_index_from_hessian_saddle() {
         // One positive, one negative -> index 1 (saddle)
         let h = DMatrix::from_row_slice(2, 2, &[1.0, 0.0, 0.0, -1.0]);
-        assert_eq!(CriticalPoint::compute_index_from_hessian(&h), 1);
+        assert_eq!(CriticalPoint::compute_index_from_hessian(&h), Some(1));
     }
 
     #[test]
@@ -151,6 +176,6 @@ mod tests {
         let h = DMatrix::from_row_slice(2, 2, &[1.0, 0.0, 0.0, 0.0]);
         let cp = CriticalPoint::with_hessian(DVector::zeros(2), 0, 0.0, h);
         assert!(!cp.is_non_degenerate());
-        assert_eq!(cp.nullity(), 1);
+        assert_eq!(cp.nullity(), Some(1));
     }
 }

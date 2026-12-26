@@ -2,11 +2,11 @@
 //!
 //! Each critical point of index k corresponds to attaching a k-handle.
 
-#[allow(unused_imports)]
-use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
 use crate::critical_point::CriticalPoint;
 use crate::morse_function::MorseFunction;
+#[allow(unused_imports)]
+use nalgebra::DVector;
+use serde::{Deserialize, Serialize};
 
 /// A k-handle attached during handlebody decomposition.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -57,16 +57,17 @@ impl HandlebodyDecomposition {
     /// Construct a handlebody decomposition from a Morse function.
     pub fn from_morse_function(f: &MorseFunction) -> Self {
         let n = f.dimension;
-        let mut handles: Vec<Handle> = f.critical_points
+        let mut handles: Vec<Handle> = f
+            .critical_points
             .iter()
             .map(|cp| Handle::from_critical_point(cp, n))
             .collect();
 
         // Sort by critical value (ascending), then by index
         handles.sort_by(|a, b| {
-            a.critical_point.value
-                .partial_cmp(&b.critical_point.value)
-                .unwrap_or(std::cmp::Ordering::Equal)
+            a.critical_point
+                .value
+                .total_cmp(&b.critical_point.value)
                 .then_with(|| a.index.cmp(&b.index))
         });
 
@@ -84,6 +85,9 @@ impl HandlebodyDecomposition {
     /// Count of handles of each index.
     pub fn handle_counts(&self) -> Vec<usize> {
         let max_idx = self.handles.iter().map(|h| h.index).max().unwrap_or(0);
+        if max_idx > crate::morse_function::MAX_INDEX {
+            return Vec::new();
+        }
         let mut counts = vec![0usize; max_idx + 1];
         for h in &self.handles {
             counts[h.index] += 1;
@@ -117,38 +121,6 @@ impl HandlebodyDecomposition {
     /// Check if the decomposition is in a nice form (sorted by index).
     pub fn is_sorted_by_index(&self) -> bool {
         self.handles.windows(2).all(|w| w[0].index <= w[1].index)
-    }
-
-    /// Simplify by canceling handle pairs.
-    /// A k-handle and (k+1)-handle can cancel if connected by a single gradient flow line.
-    pub fn cancel_handle_pairs(&mut self) -> usize {
-        let mut canceled = 0;
-        let mut to_remove = vec![false; self.handles.len()];
-
-        for i in 0..self.handles.len() {
-            if to_remove[i] { continue; }
-            for j in (i + 1)..self.handles.len() {
-                if to_remove[j] { continue; }
-                let hi = &self.handles[i];
-                let hj = &self.handles[j];
-                // Can cancel if indices differ by 1
-                if hj.index == hi.index + 1 {
-                    to_remove[i] = true;
-                    to_remove[j] = true;
-                    canceled += 1;
-                    break;
-                }
-            }
-        }
-
-        let mut new_handles = Vec::new();
-        for (i, h) in self.handles.drain(..).enumerate() {
-            if !to_remove[i] {
-                new_handles.push(h);
-            }
-        }
-        self.handles = new_handles;
-        canceled
     }
 }
 
@@ -210,16 +182,6 @@ mod tests {
         // At value 1.5, should have min (0.0) and saddle (1.0)
         let sub = hb.sublevel_set(1.5);
         assert_eq!(sub.len(), 2);
-    }
-
-    #[test]
-    fn test_cancel_handle_pairs() {
-        let f = MorseFunction::height_torus();
-        let mut hb = HandlebodyDecomposition::from_morse_function(&f);
-        // Cancel pairs: (0,1) and (1,2) -> should cancel 2 pairs
-        let canceled = hb.cancel_handle_pairs();
-        assert_eq!(canceled, 2); // Two pairs cancelled
-        assert_eq!(hb.handles.len(), 0); // All cancelled
     }
 
     #[test]

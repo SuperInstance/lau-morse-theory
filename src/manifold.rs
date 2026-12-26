@@ -1,7 +1,7 @@
 //! Manifold representations for Morse theory.
 
 use nalgebra::DVector;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 /// A differentiable manifold represented as a subset of R^n with charts.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -30,16 +30,17 @@ impl Manifold {
     }
 
     /// Tangent space at a point (in R^n, this is just R^n itself).
-    pub fn tangent_space(&self, _point: &DVector<f64>) -> TangentSpace {
+    pub fn tangent_space(&self, point: &DVector<f64>) -> TangentSpace {
         TangentSpace {
             dimension: self.dimension,
-            point: DVector::zeros(self.dimension),
+            point: point.clone(),
         }
     }
 
     /// Euler characteristic from Betti numbers.
     pub fn euler_characteristic(betti: &[usize]) -> i64 {
-        betti.iter()
+        betti
+            .iter()
             .enumerate()
             .map(|(k, &b)| if k % 2 == 0 { b as i64 } else { -(b as i64) })
             .sum()
@@ -70,7 +71,11 @@ pub struct TangentSpace {
 
 impl TangentSpace {
     /// Inner product of two tangent vectors.
+    /// NaN if the vectors differ in length.
     pub fn inner_product(&self, v: &DVector<f64>, w: &DVector<f64>) -> f64 {
+        if v.len() != w.len() {
+            return f64::NAN;
+        }
         v.dot(w)
     }
 
