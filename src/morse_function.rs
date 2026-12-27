@@ -4,8 +4,6 @@ use crate::critical_point::CriticalPoint;
 use nalgebra::{DMatrix, DVector};
 use serde::{Deserialize, Serialize};
 
-/// A smooth function f: M -> R on a manifold of dimension n.
-/// Represented by its evaluation, gradient, and Hessian closures.
 /// Largest critical point index that the counting and homology code accepts.
 pub const MAX_INDEX: usize = 1024;
 
@@ -16,6 +14,9 @@ fn point(position: &[f64], value: f64, diagonal: &[f64]) -> CriticalPoint {
     CriticalPoint::with_hessian(DVector::from_row_slice(position), index, value, hessian)
 }
 
+/// A Morse function f: M -> R on an n-manifold, represented by a list of
+/// critical points you supply and, optionally, function pointers for f, its
+/// gradient and Hessian. The crate never searches for critical points.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct MorseFunction {
     /// Name of the function.
@@ -143,6 +144,7 @@ impl MorseFunction {
         )
     }
 
+    /// Height on the 2-sphere: a minimum (value -1) and a maximum (value 1).
     pub fn height_s2() -> Self {
         Self::from_critical_points(
             "height_S2",
@@ -170,6 +172,7 @@ impl MorseFunction {
     }
 }
 
+/// Builder for a [`MorseFunction`] from critical points without Hessians.
 pub struct MorseFunctionBuilder {
     name: String,
     dimension: usize,
@@ -177,6 +180,7 @@ pub struct MorseFunctionBuilder {
 }
 
 impl MorseFunctionBuilder {
+    /// Start an empty function on an n-manifold.
     pub fn new(name: &str, dimension: usize) -> Self {
         Self {
             name: name.to_string(),
@@ -185,12 +189,14 @@ impl MorseFunctionBuilder {
         }
     }
 
+    /// Add a critical point (no Hessian, so `is_morse` will be false).
     pub fn critical_point(mut self, position: DVector<f64>, index: usize, value: f64) -> Self {
         self.critical_points
             .push(CriticalPoint::new(position, index, value));
         self
     }
 
+    /// Finish.
     pub fn build(self) -> MorseFunction {
         MorseFunction::from_critical_points(&self.name, self.dimension, self.critical_points)
     }

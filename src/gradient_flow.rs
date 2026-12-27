@@ -81,8 +81,9 @@ impl FlowLine {
     }
 }
 
-/// Stable manifold (ascending manifold) of a critical point.
-/// The set of points that flow to the critical point under negative gradient flow.
+/// Stable manifold of a critical point: the points that flow *to* it under the
+/// negative gradient flow, of dimension `n - index`. Only the dimension is
+/// recorded; `boundary_points` starts empty and nothing computes it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StableManifold {
     /// The critical point.
@@ -109,8 +110,9 @@ impl StableManifold {
     }
 }
 
-/// Unstable manifold (descending manifold) of a critical point.
-/// The set of points that flow from the critical point under negative gradient flow.
+/// Unstable manifold of a critical point: the points that flow *out of* it
+/// under the negative gradient flow, of dimension `index`. Only the dimension
+/// is recorded; `boundary_points` starts empty and nothing computes it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UnstableManifold {
     /// The critical point.
@@ -122,6 +124,7 @@ pub struct UnstableManifold {
 }
 
 impl UnstableManifold {
+    /// Dimension = index. Records dimensions only; no points are computed.
     pub fn new(cp: &CriticalPoint) -> Self {
         Self {
             dimension: cp.index,
@@ -147,6 +150,8 @@ pub struct GradientFlowIntegrator {
 }
 
 impl GradientFlowIntegrator {
+    /// Forward Euler with step `step_size`, at most `max_steps` steps, stopping
+    /// when the gradient norm is below `tolerance`.
     pub fn new(step_size: f64, max_steps: usize, tolerance: f64) -> Self {
         Self {
             step_size,
@@ -155,8 +160,10 @@ impl GradientFlowIntegrator {
         }
     }
 
-    /// Integrate the negative gradient flow from a starting point.
-    /// Returns the trajectory as a sequence of points.
+    /// Integrate `x_{n+1} = x_n - step_size * grad(x_n)` from `start`. Returns
+    /// every iterate including `start`. Stops early when the gradient norm is
+    /// below `tolerance`, not finite, or the gradient has the wrong length.
+    /// No step-size control: too large a step diverges or oscillates.
     pub fn integrate(
         &self,
         start: &DVector<f64>,
@@ -179,7 +186,9 @@ impl GradientFlowIntegrator {
         trajectory
     }
 
-    /// Integrate and find which critical point the flow converges to.
+    /// Integrate, and if the final gradient norm is below `tolerance`, return
+    /// the position in `critical_points` of the nearest one of matching
+    /// dimension. `None` if the flow did not come to rest.
     pub fn flow_to_critical(
         &self,
         start: &DVector<f64>,

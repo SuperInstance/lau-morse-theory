@@ -1,13 +1,12 @@
 #![deny(unsafe_code)]
+#![warn(missing_docs)]
 #![allow(clippy::type_complexity, clippy::needless_range_loop)]
-//! # lau-morse-theory
+//! The combinatorial side of Morse theory: from critical points and flow
+//! lines you supply, the Morse complex over Z/2, its Betti numbers, sublevel
+//! persistence, the Morse inequalities and handle counts.
 //!
-//! Morse theory for agent state spaces — critical points, gradient flows,
-//! and handlebody decomposition.
-//!
-//! This crate provides tools to analyze manifolds (including agent state spaces)
-//! via Morse functions, studying critical points, their indices, gradient flows,
-//! stable/unstable manifolds, and the resulting topological invariants.
+//! The README follows as the crate documentation; its examples are doctests.
+#![doc = include_str!("../README.md")]
 
 pub mod agent_state;
 pub mod critical_point;
@@ -30,7 +29,3 @@ pub use morse_inequalities::*;
 pub use morse_lemma::*;
 pub use morse_smale::*;
 pub use persistence::*;
-
-#[cfg(doctest)]
-#[doc = include_str!("../README.md")]
-struct ReadmeDoctests;

@@ -19,6 +19,7 @@ pub struct AgentState {
 }
 
 impl AgentState {
+    /// A state at step 0 with an empty label.
     pub fn new(state: DVector<f64>) -> Self {
         Self {
             state,
@@ -27,11 +28,13 @@ impl AgentState {
         }
     }
 
+    /// Builder: set the label.
     pub fn with_label(mut self, label: &str) -> Self {
         self.label = label.to_string();
         self
     }
 
+    /// Builder: set the step.
     pub fn at_step(mut self, step: f64) -> Self {
         self.step = step;
         self
@@ -42,7 +45,7 @@ impl AgentState {
         self.state.len()
     }
 
-    /// Distance to another state.
+    /// Euclidean distance to another state; NaN if the dimensions differ.
     pub fn distance_to(&self, other: &AgentState) -> f64 {
         distance(&self.state, &other.state)
     }
@@ -87,6 +90,8 @@ impl AgentStateSpace {
         })
     }
 
+    /// The closest index-0 critical point to the current state; `None` if
+    /// there is no current state or no minimum of matching dimension.
     pub fn nearest_minimum(&self) -> Option<&CriticalPoint> {
         let current = self.current_state.as_ref()?;
         nearest(&self.morse_function.critical_points, &current.state, |c| {
@@ -94,6 +99,11 @@ impl AgentStateSpace {
         })
     }
 
+    /// Move the current state a straight-line step of length `step_size`
+    /// toward `target` (landing on it if closer), record it, and return it.
+    /// `None` if there is no current state, the dimensions differ, the state is
+    /// already within 1e-10 of the target, the distance is not finite, or
+    /// `step_size` is not positive. This is not a gradient flow.
     pub fn transition_toward(
         &mut self,
         target: &CriticalPoint,
@@ -118,7 +128,10 @@ impl AgentStateSpace {
         Some(new_state)
     }
 
-    /// Classify current state region (which stable manifold it belongs to).
+    /// The Morse index of the critical point nearest (Euclidean) to the
+    /// current state. A nearest-point heuristic: it does not decide which
+    /// stable manifold (basin) the state lies in. `None` without a current
+    /// state or a critical point of matching dimension.
     pub fn classify_region(&self) -> Option<usize> {
         let cp = self.nearest_critical_point()?;
         Some(cp.index)
@@ -208,6 +221,8 @@ fn nearest<'a>(
         .min_by(|a, b| distance(&a.position, state).total_cmp(&distance(&b.position, state)))
 }
 
+/// A recorded move between two agent states, with a flow line and a
+/// caller-supplied barrier height (not computed).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentTransition {
     /// Source state.

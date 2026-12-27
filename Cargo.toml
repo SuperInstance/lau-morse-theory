@@ -1,16 +1,21 @@
 [package]
 name = "lau-morse-theory"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
+rust-version = "1.87"
 license = "MIT"
 repository = "https://github.com/SuperInstance/lau-morse-theory"
 description = "The combinatorial side of Morse theory: Betti numbers and persistence over Z/2 from critical points and flow lines you supply"
+homepage = "https://github.com/SuperInstance/lau-morse-theory"
+documentation = "https://docs.rs/lau-morse-theory"
+readme = "README.md"
+keywords = ["morse-theory", "topology", "homology", "persistence", "mathematics"]
+categories = ["mathematics", "science"]
 exclude = ["AGENT.md", "CLAUDE.md", "memory/"]
 
 [dependencies]
 nalgebra = { version = "0.33", features = ["serde-serialize"] }
 serde = { version = "1", features = ["derive"] }
-num-traits = "0.2"
 
 [dev-dependencies]
 approx = "0.5"

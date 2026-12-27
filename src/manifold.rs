@@ -3,7 +3,8 @@
 use nalgebra::DVector;
 use serde::{Deserialize, Serialize};
 
-/// A differentiable manifold represented as a subset of R^n with charts.
+/// A label for a manifold: a dimension and a name. No charts, points, or
+/// topology are stored; Betti numbers must be supplied separately.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Manifold {
     /// Embedding dimension.
@@ -65,7 +66,9 @@ impl Manifold {
 /// Tangent space at a point on a manifold.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TangentSpace {
+    /// Dimension n (the tangent space is R^n).
     pub dimension: usize,
+    /// The base point.
     pub point: DVector<f64>,
 }
 
@@ -79,7 +82,7 @@ impl TangentSpace {
         v.dot(w)
     }
 
-    /// Project a vector onto this tangent space.
+    /// Identity: every vector of R^n is tangent (no embedding is modelled).
     pub fn project(&self, v: &DVector<f64>) -> DVector<f64> {
         v.clone()
     }
@@ -88,18 +91,22 @@ impl TangentSpace {
 /// Betti numbers for a topological space.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BettiNumbers {
+    /// `numbers[k]` is the k-th Betti number.
     pub numbers: Vec<usize>,
 }
 
 impl BettiNumbers {
+    /// Wrap a list `[b_0, b_1, ...]`.
     pub fn new(numbers: Vec<usize>) -> Self {
         Self { numbers }
     }
 
+    /// `sum (-1)^k b_k`.
     pub fn euler_characteristic(&self) -> i64 {
         Manifold::euler_characteristic(&self.numbers)
     }
 
+    /// `b_k`, 0 past the end.
     pub fn get(&self, k: usize) -> usize {
         self.numbers.get(k).copied().unwrap_or(0)
     }

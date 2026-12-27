@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.1
+
+Documentation corrections (behaviour unchanged), each pinned in
+`tests/textbook_invariants.rs`:
+
+- `strong_morse_inequality`: the sum is `μ_k − μ_{k−1} + … ± μ_0` (the doc
+  said `μ_0 − μ_1 + …`, which has the opposite sign for odd k).
+- `PersistenceBar::persistence` is `None` for essential bars (doc said infinity).
+- `birth_index` / `death_index` are Morse indices, not list positions.
+- The persistence module does not use Reeb graphs.
+- `AgentStateSpace::classify_region` is the index of the nearest critical
+  point, not stable-manifold membership.
+- `Manifold` stores a dimension and a name only (doc claimed charts).
+- README rewritten as a textbook chapter and used as the crate docs
+  (doctests); `#![warn(missing_docs)]`; Cargo metadata completed; unused
+  `num-traits` dependency removed; `rust-version = "1.87"`.
+
 ## 0.2.0
 
 ### Fixed

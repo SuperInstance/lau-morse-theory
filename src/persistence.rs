@@ -1,4 +1,5 @@
-//! Persistence from Morse functions via Reeb graphs and sublevel set persistence.
+//! Sublevel-set persistence over Z/2 of a Morse–Smale complex (standard
+//! column reduction). There are no Reeb graphs here.
 
 use crate::morse_function::MorseFunction;
 use crate::morse_smale::{BoundaryMatrix, MorseSmaleComplex};
@@ -14,14 +15,16 @@ pub struct PersistenceBar {
     pub birth: f64,
     /// Death value (function value where feature disappears). None = infinite persistence.
     pub death: Option<f64>,
-    /// Birth critical point index.
+    /// Morse index of the critical point that creates the feature (equal to
+    /// `dimension`). Not a position in the critical point list.
     pub birth_index: usize,
-    /// Death critical point index.
+    /// Morse index of the critical point that kills it (`dimension + 1`), or
+    /// `None` for an essential feature.
     pub death_index: Option<usize>,
 }
 
 impl PersistenceBar {
-    /// Persistence length (death - birth). Infinity for essential features.
+    /// `death - birth`; `None` (not infinity) for an essential feature.
     pub fn persistence(&self) -> Option<f64> {
         self.death.map(|d| d - self.birth)
     }
@@ -49,7 +52,8 @@ pub struct PersistenceDiagram {
 impl PersistenceDiagram {
     /// Persistence over Z/2 of the sublevel filtration of a complex, by the
     /// standard column reduction. `birth_index` and `death_index` are the
-    /// indices of the critical points. `None` if the complex is not a chain
+    /// Morse indices of the paired critical points. Ties in value are broken by
+    /// dimension (faces first). `None` if the complex is not a chain
     /// complex or a line runs upwards.
     pub fn from_complex(name: &str, complex: &MorseSmaleComplex) -> Option<Self> {
         let boundary = BoundaryMatrix::from_complex(complex).columns()?;
@@ -124,6 +128,7 @@ impl PersistenceDiagram {
         Self::from_complex(&f.name, &complex)
     }
 
+    /// Bars of homological degree `dim`.
     pub fn bars_of_dimension(&self, dim: usize) -> Vec<&PersistenceBar> {
         self.bars.iter().filter(|b| b.dimension == dim).collect()
     }
@@ -141,7 +146,7 @@ impl PersistenceDiagram {
             .max_by(f64::total_cmp)
     }
 
-    /// Betti numbers from the persistence diagram (counting essential features).
+    /// Essential bars per degree. For an empty diagram this is `[0]`.
     pub fn betti_numbers(&self) -> Vec<usize> {
         let max_dim = self.bars.iter().map(|b| b.dimension).max().unwrap_or(0);
         (0..=max_dim)

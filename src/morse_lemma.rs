@@ -55,7 +55,8 @@ impl MorseLemmaResult {
         })
     }
 
-    /// NaN if `y` has the wrong length.
+    /// `f(p) - y_1^2 - ... - y_index^2 + ... + y_n^2`. NaN if `y` has the
+    /// wrong length.
     pub fn canonical_form(&self, y: &DVector<f64>) -> f64 {
         if y.len() != self.critical_point.ambient_dimension() {
             return f64::NAN;
@@ -71,7 +72,8 @@ impl MorseLemmaResult {
         result
     }
 
-    /// All NaN if `x` has the wrong length.
+    /// `T (x - p)`: Morse coordinates of `x`. All NaN if `x` has the wrong
+    /// length.
     pub fn to_morse_coordinates(&self, x: &DVector<f64>) -> DVector<f64> {
         let n = self.critical_point.ambient_dimension();
         if x.len() != n {
@@ -81,6 +83,7 @@ impl MorseLemmaResult {
     }
 }
 
+/// Dimensions of the local ascending and descending disks at a critical point.
 #[derive(Debug, Clone)]
 pub struct LocalMorseData {
     /// The ascending disk dimension (n - index).

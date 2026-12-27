@@ -29,7 +29,11 @@ pub struct MorseInequalityResult {
     pub euler_equality: bool,
 }
 
-/// Verify all Morse inequalities for a given Morse function and Betti numbers.
+/// Check the weak and strong Morse inequalities and the Euler equality for the
+/// critical point counts of `f` against Betti numbers you supply. The
+/// inequalities are theorems for a Morse function on a closed manifold; this
+/// only compares numbers. All three flags are `false` when there is nothing to
+/// compare or an index exceeds [`crate::MAX_INDEX`].
 pub fn verify_morse_inequalities(f: &MorseFunction, betti: &BettiNumbers) -> MorseInequalityResult {
     let mu = f.count_by_index();
     let n = mu.len().max(betti.numbers.len());
@@ -113,9 +117,11 @@ pub fn poincare_polynomial(betti: &[usize]) -> Vec<(usize, usize)> {
         .collect()
 }
 
-/// Strong Morse inequality: alternating sum μ_0 - μ_1 + ... ± μ_k ≥ β_0 - β_1 + ... ± β_k
-/// c_k - c_(k-1) + ... against b_k - b_(k-1) + ..., and whether the first is at
-/// least the second.
+/// The k-th strong Morse inequality: returns
+/// `(lhs, rhs, lhs >= rhs)` with `lhs = μ_k - μ_{k-1} + ... ± μ_0` and
+/// `rhs = β_k - β_{k-1} + ... ± β_0` (the sign of the index-j term is
+/// `(-1)^(k-j)`, so for odd k this is the negative of `μ_0 - μ_1 + ...`).
+/// Entries past the end of a slice count as 0.
 pub fn strong_morse_inequality(mu: &[usize], betti: &[usize], k: usize) -> (i64, i64, bool) {
     let alternating = |v: &[usize]| {
         // Terms past the end of the slice are zero.

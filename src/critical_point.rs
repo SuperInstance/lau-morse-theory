@@ -74,11 +74,12 @@ impl CriticalPoint {
         Some(e.iter().filter(|e| e.abs() <= 1e-10).count())
     }
 
+    /// Index 0.
     pub fn is_minimum(&self) -> bool {
         self.index == 0
     }
 
-    /// Check if this is a local maximum.
+    /// Index equal to the length of `position` (the ambient dimension).
     pub fn is_maximum(&self) -> bool {
         self.index == self.ambient_dimension()
     }

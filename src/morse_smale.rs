@@ -13,7 +13,7 @@ pub struct MorseSmaleCell {
     pub critical_point: CriticalPoint,
     /// Dimension of the cell.
     pub dimension: usize,
-    /// Vertices (0-dimensional critical points connected to this cell).
+    /// Always empty: reserved, never filled by this crate.
     pub vertices: Vec<DVector<f64>>,
 }
 
@@ -105,6 +105,7 @@ impl MorseSmaleComplex {
         Self::from_flow_lines(dimension, critical_points, &[])
     }
 
+    /// The cells whose critical point has index `dim`.
     pub fn cells_of_dimension(&self, dim: usize) -> Vec<&MorseSmaleCell> {
         self.cells.iter().filter(|c| c.dimension == dim).collect()
     }
@@ -119,6 +120,7 @@ impl MorseSmaleComplex {
         }
     }
 
+    /// `sum (-1)^dim` over cells.
     pub fn euler_characteristic(&self) -> i64 {
         self.cells
             .iter()
@@ -126,6 +128,7 @@ impl MorseSmaleComplex {
             .sum()
     }
 
+    /// Number of flow lines (with multiplicity).
     pub fn num_flow_lines(&self) -> usize {
         self.flow_lines.len()
     }
@@ -154,10 +157,13 @@ impl MorseSmaleComplex {
     }
 }
 
+/// The Morse boundary operator as a dense integer matrix; reduced mod 2 for
+/// homology.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BoundaryMatrix {
     /// `matrix[source][target]` counts flow lines.
     pub matrix: Vec<Vec<usize>>,
+    /// `dimensions[c]` is the index of cell `c`.
     pub dimensions: Vec<usize>,
 }
 
